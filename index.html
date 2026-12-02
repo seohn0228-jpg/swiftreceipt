@@ -88,7 +88,7 @@ img{max-width:100%}
 .app-switch a:hover{color:var(--ink)}
 .app-switch a[aria-current="page"]{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
 @media (max-width:560px){.brand-name{display:none}}
-@media (max-width:480px){#statusPill{display:none}}
+@media (max-width:660px){#statusPill{display:none}}
 @media (max-width:379px){.app-switch a{padding:0 7px;font-size:12px}}
 .header-right{margin-left:auto;display:flex;align-items:center;gap:10px;min-width:0}
 
@@ -1067,7 +1067,7 @@ body.is-modal .toast.show{transform:translate(-50%,0)}
   </div>
 
   <footer class="app-foot">
-    <span>Your draft saves in this browser only. Free plan: 3 PDF exports a month.</span>
+    <span>Your draft auto-saves in this browser. Free plan: 3 PDF exports a month, reset on the 1st.</span>
     <nav class="foot-links" aria-label="Legal">
       <a href="privacy.html">Privacy</a>
       <a href="terms.html">Terms</a>
@@ -1104,7 +1104,7 @@ body.is-modal .toast.show{transform:translate(-50%,0)}
       <li><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>No watermark on any receipt</li>
       <li><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>Saved receipts — reopen, duplicate, back up</li>
     </ul>
-    <div class="price-row"><span class="price">$9</span><span class="price-note">once · yours forever · no account</span></div>
+    <div class="price-row"><span class="price">$9</span><span class="price-note">once · no subscription · no account · 7-day full refund</span></div>
     <a class="btn btn-primary btn-block" href="#" id="buyBtn" target="_blank" rel="noopener">Get Pro — $9</a>
     <p class="tiny">Secure checkout via Gumroad · Your license key is emailed right after purchase. Already bought? Enter it below.</p>
     <p class="tiny kit-offer">Need invoices too? <a href="https://swiftbill4.gumroad.com/l/kit" target="_blank" rel="noopener">Get SwiftBill + SwiftReceipt for $14</a> — one key unlocks both.</p>
@@ -1172,7 +1172,10 @@ body.is-modal .toast.show{transform:translate(-50%,0)}
   const VERIFY_TIMEOUT_MS = 12000;
   const OWNER_CODE_HASHES = ['9c2cc8fd61ee9b506fd82cc60ed0eef4d57089b46154679989a298d18756225e'];
   const FREE_LIMIT = 3;
-  const FREE_RETRY_MS = 30 * 60 * 1000; /* the same receipt can be exported again for 30 min without counting (print window closed) */
+  /* A free PDF is counted once per receipt per month: exporting the same receipt again (for example after closing
+     the print window without saving) never uses another one. Browsers don't tell a page whether the print window
+     was saved or cancelled, so this is how "cancel doesn't count" works. */
+  const MAX_FREE_KEYS = 60;
 
   const K_FLAGS = 'swiftreceipt.flags.v1';
   const K_PROFILE = 'swiftreceipt.profile.v1';
@@ -1897,7 +1900,8 @@ body.is-modal .toast.show{transform:translate(-50%,0)}
       btn.hidden = false;
       const left = exportsLeft();
       pill.className = 'pill' + (left === 0 ? ' pill-warn' : '');
-      pill.textContent = left === 0 ? 'No free PDFs left' : (left === 1 ? 'Last free PDF' : left + ' free PDFs left');
+      pill.textContent = left + '/' + FREE_LIMIT + ' free PDFs this month';
+      pill.title = 'Free plan: ' + FREE_LIMIT + ' PDFs a month, reset on the 1st. Exporting the same receipt again is free.';
     }
     $$('#tplGrid [data-tpl]').forEach(b => {
       const lock = b.querySelector('.tpl-lock');
@@ -1973,24 +1977,23 @@ body.is-modal .toast.show{transform:translate(-50%,0)}
     }
     updateChrome();
     const key = docKey();
-    const ex = flags.exports;
-    if (ex.month === monthKey() && num(ex.count) > 0 && ex.lastKey === key && Date.now() - (num(ex.lastAt) || 0) < FREE_RETRY_MS) {
-      doPrint();   /* same receipt again (print window was closed) — doesn't count */
-      setTimeout(() => toast('Same receipt as before — this one didn’t use a free PDF.'), 700);
+    if (flags.exports.month !== monthKey()) flags.exports = { month: monthKey(), count: 0, keys: [] };
+    if (!Array.isArray(flags.exports.keys)) flags.exports.keys = [];
+    if (flags.exports.keys.indexOf(key) !== -1) {
+      doPrint();   /* same receipt again this month — doesn't count */
+      setTimeout(() => toast('Same receipt as before — this export is free.'), 700);
       return;
     }
     if (exportsLeft() > 0) {
-      if (flags.exports.month !== monthKey()) flags.exports = { month: monthKey(), count: 0 };
       flags.exports.count = num(flags.exports.count) + 1;
-      flags.exports.lastKey = key;
-      flags.exports.lastAt = Date.now();
+      flags.exports.keys = flags.exports.keys.concat(key).slice(-MAX_FREE_KEYS);
       save(K_FLAGS, flags);
       updateChrome();
       renderSheet();
       doPrint();
       const left = exportsLeft();
-      const again = ' Closed the print window? Export the same receipt within 30 min — it won’t count.';
-      setTimeout(() => toast((left === 0 ? 'That was your last free PDF this month.' : left + ' free PDF' + (left === 1 ? '' : 's') + ' left this month.') + again), 700);
+      const again = ' Closed the print window? Exporting this same receipt again is free.';
+      setTimeout(() => toast((left === 0 ? 'That was your last free PDF this month — they reset on the 1st.' : left + '/' + FREE_LIMIT + ' free PDFs left this month.') + again), 700);
     } else {
       openPro('limit');
     }
@@ -2003,7 +2006,7 @@ body.is-modal .toast.show{transform:translate(-50%,0)}
     limit: 'You’ve used all 3 free PDFs this month. They reset on the 1st — or unlock unlimited exports now.',
     templates: 'Minimal and Bold layouts are part of Pro. Classic stays free forever.',
     branding: 'Your logo and signature are part of Pro — the details that make a receipt look official.',
-    saved: 'Saved receipts are part of Pro — every receipt you export is kept, ready to reopen, duplicate or back up.'
+    saved: 'Your current draft is safe — it auto-saves in this browser. A list of past receipts to reopen, duplicate and back up is part of Pro.'
   };
   function openPro(reason) {
     if (reason && REASONS[reason]) $('#proReason').textContent = REASONS[reason];
@@ -2589,7 +2592,11 @@ body.is-modal .toast.show{transform:translate(-50%,0)}
 
     /* reset */
     $('#resetBtn').addEventListener('click', () => {
-      if (!confirm('Start a new receipt? Your current draft on this device will be cleared. The free-export count and Pro unlock stay.')) return;
+      const curNo = clean(docState.number) || 'this receipt';
+      const hasContent = !!(clean(docState.clientName) || docState.items.some(it => pos(it.rate) > 0 || clean(it.desc)));
+      if (isPro()) {
+        if (hasContent) saveCurrent(true);                       /* Pro: keep the current one in Saved receipts */
+      } else if (hasContent && !confirm('Start a new receipt?\n\n' + curNo + ' will be cleared and can’t be reopened. Export it as a PDF first if you need it.\n\nPro keeps every receipt in Saved receipts so you can reopen it later.')) return;
       const prev = docState;
       docState = sampleDoc();
       const m = /^(.*?)(\d+)$/.exec(clean(prev.number));
@@ -2609,7 +2616,7 @@ body.is-modal .toast.show{transform:translate(-50%,0)}
       renderSheet();
       persist();
       window.scrollTo({ top: 0, behavior: 'smooth' });
-      toast('New receipt started.');
+      toast(isPro() && hasContent ? curNo + ' is in Saved receipts. New receipt started.' : 'New receipt started.');
     });
   }
 
