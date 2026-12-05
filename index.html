@@ -1073,6 +1073,7 @@ body.is-modal .toast.show{transform:translate(-50%,0)}
       <a href="terms.html">Terms</a>
       <a href="refund.html">Refunds</a>
       <a href="mailto:swiftbill26@gmail.com">Contact</a>
+      <a href="guides/">Receipt guides</a>
     </nav>
     <button type="button" class="reset-btn" id="resetBtn">Start over</button>
   </footer>
@@ -2637,6 +2638,12 @@ body.is-modal .toast.show{transform:translate(-50%,0)}
     setTimeout(fit, 120);
     setTimeout(fit, 600);
     if (sampleLeft().length) clearSample(true);   /* drafts saved by older builds still hold the example */
+    /* guide pages link here with ?type=deposit|partial|refund|paid to open on that receipt type */
+    try {
+      const t = (new URLSearchParams(location.search).get('type') || '').toLowerCase();
+      const st = { deposit: 'deposit', partial: 'partial', refund: 'refunded', refunded: 'refunded', paid: 'paid' }[t];
+      if (st && st !== docState.status) setStatus(st);
+    } catch (e) {}
     initLicense();
   }
 
